@@ -20,6 +20,14 @@ export function stripDynamic(source) {
 }
 
 /** 静态导出用的 Next 配置：挂在 /workbench 下、目录式地址（/workbench/poster/）、不用图片优化服务。 */
+/**
+ * Next 16.4.3 exits once with SecurityFatalError on a clean install and tells you to run the same
+ * build again. A fresh static-export directory hits that every time, so the second run is part of the export.
+ */
+export function shouldRetryNextBuild(output) {
+  return typeof output === "string" && output.includes("SecurityFatalError");
+}
+
 export function exportConfig() {
   return [
     'import type { NextConfig } from "next";',

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { INTERNAL_PAGES, SERVER_ONLY, buildEnv, excludedPaths, exportConfig, stripDynamic } from "./static-plan.mjs";
+import { INTERNAL_PAGES, SERVER_ONLY, buildEnv, excludedPaths, exportConfig, shouldRetryNextBuild, stripDynamic } from "./static-plan.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const walk = (dir) => readdirSync(dir).flatMap((name) => { const full = path.join(dir, name); return statSync(full).isDirectory() ? walk(full) : [full]; });
@@ -27,6 +27,12 @@ test("force-dynamic is removed only from the build copy, and every page that use
   assert.equal(stripDynamic('export const dynamic = "force-dynamic";\nexport default function P(){}\n'), "\nexport default function P(){}\n");
   assert.equal(stripDynamic("export const dynamic='force-dynamic';\nx"), "\nx");
   assert.equal(stripDynamic("const keep = 1;"), "const keep = 1;");
+});
+
+test("a clean Next install's one-time security stop is retried, and a real build failure is not", () => {
+  assert.equal(shouldRetryNextBuild("Error [SecurityFatalError]: upgrade"), true);
+  assert.equal(shouldRetryNextBuild("Type error in src/app/page.tsx"), false);
+  assert.equal(shouldRetryNextBuild(""), false);
 });
 
 test("the export config hosts everything under /workbench with directory-style URLs and no image optimiser", () => {
