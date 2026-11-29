@@ -12,7 +12,7 @@ import { pollBackoffMs, sceneSubmitAllowed } from "@/domain/scene-job";
 import { AssetError, downloadPng } from "./assets";
 import { ServiceError, WorkbenchService } from "./service-api";
 
-export type BatchProblem = "login" | "access" | "error" | "storage" | "insufficient" | "quoteExpired" | "paused" | "offline" | "unknown" | "unavailable" | "tooManyBatches" | "empty" | "notFound" | null;
+export type BatchProblem = "login" | "access" | "error" | "storage" | "insufficient" | "quoteExpired" | "paused" | "rejected" | "offline" | "unknown" | "unavailable" | "tooManyBatches" | "empty" | "notFound" | null;
 /** 一次报价：服务端的价格，加上页面提交的那份请求（报价响应不回显请求，确认时要原样再发一次）。 */
 export interface BatchOffer { quote: ServiceBatchQuote; request: ServiceBatchRequest; redo: boolean }
 
@@ -82,6 +82,7 @@ export function useBatch(sessionKey: string) {
       error instanceof ServiceError && error.code === "billing_paused" ? "paused" :
       error instanceof ServiceError && error.code === "quote_expired" ? "quoteExpired" :
       error instanceof ServiceError && error.code === "insufficient" ? "insufficient" :
+      error instanceof ServiceError && error.code === "prompt_rejected" ? "rejected" :
       error instanceof ServiceError && error.code === "storage_error" ? "storage" : "error");
   }, []);
   const patchEntry = useCallback((entryId: string, patch: Partial<BatchEntryRecord> | ((entry: BatchEntryRecord) => Partial<BatchEntryRecord>), clear: (keyof BatchEntryRecord)[] = []) => {
@@ -294,7 +295,7 @@ export function useBatch(sessionKey: string) {
       } catch (error) {
         if (signal.aborted) return;
         const code = error instanceof ServiceError ? error.code : "";
-        if (!record.confirmed && ["quote_expired", "quote_changed", "quote_not_found", "insufficient", "billing_paused", "invalid_fields", "invalid_batch", "batch_count"].includes(code) && exists(record.groupId)) {
+        if (!record.confirmed && ["quote_expired", "quote_changed", "quote_not_found", "insufficient", "billing_paused", "invalid_fields", "invalid_batch", "batch_count", "prompt_rejected"].includes(code) && exists(record.groupId)) {
           // 确认没有成功，不存在任何冻结：丢弃这条记录，让用户重新报价。
           try { const state = current.current; replace({ ...state, groups: state.groups.filter(group => group.groupId !== record.groupId) }); report(error); } catch (storageError) { report(storageError); }
         } else if (code === "group_not_found" && exists(record.groupId)) {

@@ -11,7 +11,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildEnv, excludedPaths, exportConfig, stripDynamic } from "./static-plan.mjs";
+import { buildEnv, excludedPaths, exportConfig, shouldRetryNextBuild, stripDynamic } from "./static-plan.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COPY = ["src", "public", "package.json", "package-lock.json", "tsconfig.json", "postcss.config.cjs", "tailwind.config.cjs", "eslint.config.mjs"];
@@ -42,7 +42,15 @@ for (const file of walk(path.join(work, "src/app")).filter((name) => /\.(ts|tsx)
 }
 writeFileSync(path.join(work, "next.config.ts"), exportConfig());
 run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: work });
-run("npx", ["next", "build"], { cwd: work, env: { ...process.env, ...env } });
+const buildEnvVars = { ...process.env, ...env };
+const firstBuild = spawnSync("npx", ["next", "build"], { cwd: work, env: buildEnvVars, encoding: "utf8" });
+process.stdout.write(firstBuild.stdout || "");
+process.stderr.write(firstBuild.stderr || "");
+if (firstBuild.status !== 0) {
+  const output = `${firstBuild.stdout || ""}\n${firstBuild.stderr || ""}`;
+  if (!shouldRetryNextBuild(output)) throw new Error("npx next build failed");
+  run("npx", ["next", "build"], { cwd: work, env: buildEnvVars });
+}
 
 const built = path.join(work, "out"), target = path.join(options.out, "workbench");
 if (!existsSync(path.join(built, "index.html"))) throw new Error("the export has no index.html");

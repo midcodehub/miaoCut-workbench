@@ -94,6 +94,8 @@ export function scenePollStep(input: ScenePollInput): ScenePollStep {
 const CREATE_REJECT = new Set([
   "invalid_fields", "invalid_placement", "aspect_ratio_changed", "invalid_pixel_placement", "unsupported_canvas", "invalid_product",
   "quote_expired", "quote_changed", "insufficient", "billing_paused", "invalid_quote", "too_many_active_jobs",
+  // 网关在入队前的内容审核。同一 requestId 再试结果不会变，不能一直转圈。
+  "prompt_rejected",
 ]);
 
 /**

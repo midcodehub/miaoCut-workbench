@@ -30,7 +30,7 @@ const copy = {
     starting: "正在启动 GPU，任务已排队，可能需要几分钟。", reconnecting: "网络中断，正在重新查询，完成后会自动出现。",
     queueExpired: "排队已超时，本次未完成。预留的积分已退回。素材已保留，可以重新发起。",
     coldGpu: "GPU 节点还没就绪。可以照常上传和生成：任务会排队，节点启动后自动开始，通常要几分钟。", unknownGpu: "暂时确认不了 GPU 是否在线。提交不受影响，任务会排队，节点就绪后自动开始。",
-    done: "任务已完成", cancelled: "排队任务已取消", failed: "处理未完成，可重新发起。", refunded: (n: number) => `未完成，已退回 ${n} 积分。`, timeout: "已超过 35 分钟仍未结束。页面会继续偶尔查询，积分只在成功后扣除。", missing_output: "任务已结束，结果图还没挂上。下面的列表会继续补。", generate: "AI 生成场景图", waiting: "等待当前任务完成",
+    done: "任务已完成", cancelled: "排队任务已取消", failed: "处理未完成，可重新发起。", rejected: "这张图不符合内容规则，没有扣积分。", refunded: (n: number) => `未完成，已退回 ${n} 积分。`, timeout: "已超过 35 分钟仍未结束。页面会继续偶尔查询，积分只在成功后扣除。", missing_output: "任务已结束，结果图还没挂上。下面的列表会继续补。", generate: "AI 生成场景图", waiting: "等待当前任务完成",
     insufficient: "可用积分不足，本次未创建新任务。", quoteExpired: "报价已过期，请重新获取报价。", paused: "新任务暂时停止接收，已有任务仍可查询和结算。",
     access: "当前账号未加入此次内测，请切换到获准的 MiaoCut 账号。",
     error: "连接或操作未完成。已有任务记录会保留，可恢复查询。", login: "请使用已有 MiaoCut 账户登录。同源部署时会复用主站登录态。",
@@ -54,7 +54,7 @@ const copy = {
     starting: "Starting the GPU. Your job is queued and may take a few minutes.", reconnecting: "The connection dropped. Checking again — the result will show up on its own.",
     queueExpired: "The queue wait expired. Reserved credits were refunded. Assets are kept; you can start again.",
     coldGpu: "The GPU node is not running yet. You can still upload and generate: the job stays queued and starts once the node is up, which can take a few minutes.", unknownGpu: "The GPU status could not be checked. Submitting still works: the job stays queued and starts when the node is ready.",
-    done: "Job completed", cancelled: "Queued job cancelled", failed: "Processing did not finish. You can start a new job.", refunded: (n: number) => `Not completed. ${n} credits refunded.`, timeout: "This has taken more than 35 minutes. Checking continues in the background. Credits are charged only after success.", missing_output: "The job finished, but the image is not attached yet. The list below keeps checking.", generate: "Generate AI scene", waiting: "Waiting for the active job",
+    done: "Job completed", cancelled: "Queued job cancelled", failed: "Processing did not finish. You can start a new job.", rejected: "This image doesn't meet the content rules. Nothing was charged.", refunded: (n: number) => `Not completed. ${n} credits refunded.`, timeout: "This has taken more than 35 minutes. Checking continues in the background. Credits are charged only after success.", missing_output: "The job finished, but the image is not attached yet. The list below keeps checking.", generate: "Generate AI scene", waiting: "Waiting for the active job",
     insufficient: "Insufficient credits. No new job was created.", quoteExpired: "The quote expired. Request a new quote.", paused: "New jobs are paused. Existing jobs can still finish and settle.",
     access: "This account is not in the test cohort. Switch to an authorized MiaoCut account.",
     error: "The connection or operation did not finish. Existing job records are kept; resume to check their status.", login: "Sign in with your existing MiaoCut account. A deployment on the main site’s origin reuses its session.",
@@ -87,7 +87,7 @@ export function InternalWorkbench({ sessionKey }: { sessionKey: string }) {
   const [record, setRecord] = useState<InternalDraft>({ version: 1, document: emptyWorkspace().document, view: "draft" });
   const current = useRef(record), uploadLock = useRef(false);
   const [connected, setConnected] = useState(false), [locale, setLocale] = useState<Locale>("zh"), [dark, setDark] = useState(false);
-  const [error, setError] = useState<"login" | "access" | "error" | "storage" | "failed" | "queueExpired" | "expired" | "cancelRace" | "insufficient" | "quoteExpired" | "paused" | "imageFailed" | "timeout" | "missing_output" | null>(null);
+  const [error, setError] = useState<"login" | "access" | "error" | "storage" | "failed" | "rejected" | "queueExpired" | "expired" | "cancelRace" | "insufficient" | "quoteExpired" | "paused" | "imageFailed" | "timeout" | "missing_output" | null>(null);
   const [phase, setPhase] = useState<ScenePhase | null>(null);
   const [serverJob, setServerJob] = useState<ServiceJob | null>(null), [resume, setResume] = useState(0);
   // 图片下载进度（按资产编号：已下载字节、总字节）和“重新载入图片”的计数；下载器本身见 domain/asset-loader.ts。
@@ -205,7 +205,7 @@ export function InternalWorkbench({ sessionKey }: { sessionKey: string }) {
     };
     const rejectCreate = (e: unknown) => {
       const code = e instanceof ServiceError ? e.code : "";
-      try { replace({ ...current.current, pending: undefined }); setError(code === "insufficient" ? "insufficient" : code === "quote_expired" ? "quoteExpired" : code === "billing_paused" ? "paused" : "failed"); }
+      try { replace({ ...current.current, pending: undefined }); setError(code === "insufficient" ? "insufficient" : code === "prompt_rejected" ? "rejected" : code === "quote_expired" ? "quoteExpired" : code === "billing_paused" ? "paused" : "failed"); }
       catch (storageError) { report(storageError); }
     };
     const finish = (job: ServiceJob, step: ReturnType<typeof scenePollStep>) => {
@@ -323,9 +323,9 @@ export function InternalWorkbench({ sessionKey }: { sessionKey: string }) {
       } catch (e) {
         if (signal.aborted) return;
         const code = e instanceof ServiceError ? e.code : "";
-        if (!groupRecord!.confirmed && ["quote_expired", "quote_changed", "quote_not_found", "insufficient", "billing_paused", "invalid_fields", "invalid_group", "group_count"].includes(code) && same()) {
-          // 确认没有成功，不存在任何冻结：丢弃这条记录，让用户重新报价。
-          try { replace({ ...current.current, group: undefined }); setGroupView(null); setPreview(null); setError(code === "insufficient" ? "insufficient" : code === "quote_expired" ? "quoteExpired" : code === "billing_paused" ? "paused" : "failed"); }
+        if (!groupRecord!.confirmed && ["quote_expired", "quote_changed", "quote_not_found", "insufficient", "billing_paused", "invalid_fields", "invalid_group", "group_count", "prompt_rejected"].includes(code) && same()) {
+          // 确认没有成功，不存在任何冻结：丢弃这条记录，让用户重新报价。内容规则拒绝也不会再试。
+          try { replace({ ...current.current, group: undefined }); setGroupView(null); setPreview(null); setError(code === "insufficient" ? "insufficient" : code === "prompt_rejected" ? "rejected" : code === "quote_expired" ? "quoteExpired" : code === "billing_paused" ? "paused" : "failed"); }
           catch (storageError) { report(storageError); }
         } else if (code === "group_not_found" && same()) {
           try { replace({ ...current.current, group: undefined }); setGroupView(null); setPreview(null); } catch (storageError) { report(storageError); }

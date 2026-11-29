@@ -66,6 +66,8 @@ test("poll errors retry unless the request itself was rejected", () => {
   assert.equal(scenePollErrorAction({ status: 404, code: "job_not_found" }, true), "reject");
   assert.equal(scenePollErrorAction({ status: 410, code: "asset_expired" }, true), "expired_asset");
   assert.equal(scenePollErrorAction({ status: 402, code: "insufficient" }, false), "reject");
+  assert.equal(scenePollErrorAction({ status: 400, code: "prompt_rejected" }, false), "reject", "a content rejection is final");
+  assert.equal(scenePollErrorAction({ status: 503, code: "moderation_unavailable" }, false), "retry", "a review outage can clear");
   assert.equal(scenePollErrorAction({ status: 409, code: "quote_expired" }, true), "retry", "a quote error on a job that already exists is not fatal");
   assert.equal(pollBackoffMs(1), SCENE_POLL_MS);
   assert.ok(pollBackoffMs(8) <= 15_000);
